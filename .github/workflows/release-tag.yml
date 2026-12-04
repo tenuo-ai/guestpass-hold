@@ -1,0 +1,57 @@
+name: release-tag
+
+on:
+  push:
+    branches: [main]
+    paths: [action.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag and create GitHub Release when action.yml pins a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          line=$(grep -E '^[[:space:]]*-[[:space:]]+uses:[[:space:]]+tenuo-ai/guestpass/actions/hold@[0-9a-f]{40}[[:space:]]+#[[:space:]]+v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?[[:space:]]*$' action.yml || true)
+          if [ -z "$line" ]; then
+            echo "action.yml does not pin a tagged upstream release; skipping tag."
+            exit 0
+          fi
+
+          release_sha=$(printf '%s\n' "$line" | sed -E 's/.*@([0-9a-f]{40}).*/\1/')
+          version=$(printf '%s\n' "$line" | sed -E 's/.*#[[:space:]]+v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)[[:space:]]*$/\1/')
+          tag="v$version"
+          major="v${version%%.*}"
+
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "$tag already exists; nothing to do."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "guestpass hold $tag (tenuo-ai/guestpass@$release_sha)"
+          git tag -fa "$major" -m "Floating major tag $major -> $tag"
+
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push origin "refs/tags/$tag"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force origin "refs/tags/$major"
+
+          prerelease=()
+          case "$version" in 0.*|*-*) prerelease=(--prerelease) ;; esac
+          gh release create "$tag" \
+            --verify-tag \
+            --title "guestpass hold $tag" \
+            "${prerelease[@]}" \
+            --notes "Pins \`tenuo-ai/guestpass/actions/hold@$release_sha\` (\`v$version\`, bundled Linux and macOS binaries). Floating major tag \`$major\` updated to \`$tag\`."

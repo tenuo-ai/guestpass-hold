@@ -1,7 +1,7 @@
 name: guestpass hold
 description: >-
-  Keep a failed CI runner alive for your AI agent: listed files, exact offline
-  commands, runtime step-ups and a signed record.
+  Keep a failed CI runner alive for your agent: listed files, exact offline
+  commands, no shell, no secrets, signed record.
 author: Tenuo
 branding:
   icon: pause-circle

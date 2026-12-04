@@ -1,0 +1,119 @@
+name: sync-release
+
+on:
+  repository_dispatch:
+    types: [guestpass-release]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream guestpass version (for example 0.1.10)
+        required: true
+        type: string
+      release_sha:
+        description: Optional 40-char commit SHA of the upstream v<version> release tag
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve upstream release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_READ_TOKEN || github.token }}
+          DISPATCH_VERSION: ${{ github.event.client_payload.version }}
+          DISPATCH_SHA: ${{ github.event.client_payload.release_sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SHA: ${{ inputs.release_sha }}
+        run: |
+          version="${INPUT_VERSION:-$DISPATCH_VERSION}"
+          version="${version#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version: $version"
+            exit 1
+          fi
+
+          release_sha="${INPUT_SHA:-$DISPATCH_SHA}"
+          if [ -z "$release_sha" ]; then
+            ref_json=$(gh api "repos/tenuo-ai/guestpass/git/ref/tags/v$version")
+            obj_type=$(printf '%s' "$ref_json" | jq -r '.object.type')
+            obj_sha=$(printf '%s' "$ref_json" | jq -r '.object.sha')
+            if [ "$obj_type" = "tag" ]; then
+              release_sha=$(gh api "repos/tenuo-ai/guestpass/git/tags/$obj_sha" --jq '.object.sha')
+            else
+              release_sha="$obj_sha"
+            fi
+          fi
+
+          if ! [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid release_sha: $release_sha"
+            exit 1
+          fi
+
+          gh api "repos/tenuo-ai/guestpass/contents/actions/hold/action.yml?ref=$release_sha" \
+            -H "Accept: application/vnd.github.raw" > /tmp/upstream-action.yml
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Sync action.yml and README
+        env:
+          VERSION: ${{ steps.upstream.outputs.version }}
+          RELEASE_SHA: ${{ steps.upstream.outputs.release_sha }}
+        run: |
+          python3 scripts/sync-action.py \
+            --version "$VERSION" \
+            --release-sha "$RELEASE_SHA" \
+            --upstream /tmp/upstream-action.yml \
+            --target action.yml \
+            --readme README.md
+
+      - name: Open or update sync PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.upstream.outputs.version }}
+          RELEASE_SHA: ${{ steps.upstream.outputs.release_sha }}
+        run: |
+          if git diff --quiet -- action.yml README.md; then
+            echo "Already synced to v$VERSION ($RELEASE_SHA)."
+            exit 0
+          fi
+
+          branch="sync/v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add action.yml README.md
+          git commit -m "Sync guestpass hold to v$VERSION"
+
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force origin "HEAD:refs/heads/$branch"
+
+          body=$(cat <<EOF
+          Sync \`action.yml\` and \`README.md\` to \`tenuo-ai/guestpass\` \`v$VERSION\`.
+
+          - Upstream release commit: \`tenuo-ai/guestpass@$RELEASE_SHA\`
+          - Regenerated \`inputs:\` and \`with:\` forwarding directly from upstream \`actions/hold/action.yml\`
+
+          Merging this PR will tag \`v$VERSION\`, update floating tag \`v${VERSION%%.*}\`, and create the GitHub Release via \`release-tag.yml\`.
+          EOF
+          )
+
+          existing=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --title "Sync guestpass hold to v$VERSION" --body "$body"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "Sync guestpass hold to v$VERSION" \
+              --body "$body"
+          fi
