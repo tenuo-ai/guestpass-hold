@@ -1,0 +1,108 @@
+name: guestpass hold
+description: >-
+  Keep a failed CI runner alive for your AI agent: listed files, exact offline
+  commands, runtime step-ups and a signed record.
+author: Tenuo
+branding:
+  icon: pause-circle
+  color: blue
+
+# Thin Marketplace entry point forwarding to tenuo-ai/guestpass/actions/hold.
+# Pre-release pin below; re-pin to the public v0.1.10 release commit SHA
+# (which bundles Linux and macOS binaries) before publishing to Marketplace.
+inputs:
+  admit:
+    description: >
+      The public keys to let in, one to a line: what `guestpass identity`
+      prints on the machine that will connect. A public key is not a
+      secret; a repository variable is a good place for it.
+    required: true
+  allow-requests:
+    description: >
+      `true` to let your agent ask for one more file, folder listing or exact
+      command while the runner is kept. Its guestpass asks you in the
+      agent's own window, such as Claude Code's, and a yes adds the item.
+      Nothing else is needed. With `owner`, the owner key answers instead.
+    required: false
+    default: "false"
+  owner:
+    description: >
+      A public key of yours that owns the session from your machine. While
+      the runner is kept, the guest's agent can ask for one more file,
+      folder listing or exact command, and you answer each request with
+      `guestpass owner --remote`. Never the same key as one in `admit`:
+      the key that answers is not the key that asks. Leave it empty and
+      nothing is added once the step has started.
+    required: false
+    default: ""
+  read:
+    description: Files to offer, one to a line, as paths inside `project`.
+    required: false
+    default: ""
+  read-dir:
+    description: >
+      Folders whose files are offered for reading, one to a line: the files
+      they hold when the step starts, up to 50 in all, without those whose
+      names mark secrets. For a folder of logs or test reports.
+    required: false
+    default: ""
+  list:
+    description: >
+      Folders whose file names the guest may list, one to a line, three
+      levels deep (`.` for all of `project`). Names only: a file is read
+      when `read` or `read-dir` offers it.
+    required: false
+    default: ""
+  env-info:
+    description: >
+      `true` to offer facts about the runner: its system and architecture,
+      and the versions of the tools the project uses, such as Node and npm.
+    required: false
+    default: "false"
+  run:
+    description: >
+      Commands to offer, one to a line, each a JSON array of its exact
+      words, such as `["npm","test"]`. A command runs offline, in a sandbox,
+      without the job's secrets in its environment.
+    required: false
+    default: ""
+  project:
+    description: The directory the files and commands are in.
+    required: false
+    default: "."
+  minutes:
+    description: How long the runner is kept at most, from 1 to 60.
+    required: false
+    default: "15"
+  artifact:
+    description: >
+      The name of the artifact the record is uploaded as. By default
+      `guestpass-record-` with the job's name and its place in the matrix,
+      so that two jobs of one run do not ask for the same name.
+    required: false
+    default: ""
+  allow-forks:
+    description: >
+      `true` to run for a pull request from another repository. There the
+      code and this step's inputs are that repository's, and what a guest
+      reads from the runner is its to choose.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: tenuo-ai/guestpass/actions/hold@22cb6a3ab50f694fcd930d9e1b411f660f869f04 # pre-release pin; update to v0.1.10 release commit before Marketplace publish
+      with:
+        admit: ${{ inputs.admit }}
+        allow-requests: ${{ inputs.allow-requests }}
+        owner: ${{ inputs.owner }}
+        read: ${{ inputs.read }}
+        read-dir: ${{ inputs.read-dir }}
+        list: ${{ inputs.list }}
+        env-info: ${{ inputs.env-info }}
+        run: ${{ inputs.run }}
+        project: ${{ inputs.project }}
+        minutes: ${{ inputs.minutes }}
+        artifact: ${{ inputs.artifact }}
+        allow-forks: ${{ inputs.allow-forks }}
