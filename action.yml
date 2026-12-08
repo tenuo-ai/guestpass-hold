@@ -93,7 +93,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: tenuo-ai/guestpass/actions/hold@1c7008df3f7b6c32bc82c2fa0bdf31a6a4747d41 # public main, 2026-12-08
+    - uses: tenuo-ai/guestpass/actions/hold@da3fb2b47693ffd364edbedb4eab80d206858488 # v0.1.12
       with:
         admit: ${{ inputs.admit }}
         allow-requests: ${{ inputs.allow-requests }}
