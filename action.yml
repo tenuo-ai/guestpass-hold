@@ -8,8 +8,9 @@ branding:
   color: blue
 
 # Thin Marketplace entry point forwarding to tenuo-ai/guestpass/actions/hold.
-# Pre-release pin below; re-pin to the public v0.1.10 release commit SHA
-# (which bundles Linux and macOS binaries) before publishing to Marketplace.
+# Pinned to public main until guestpass has a public release; sync-release
+# re-pins to the release commit (which bundles Linux and macOS binaries)
+# before publishing to Marketplace. Until then, hold builds guestpass.
 inputs:
   admit:
     description: >
@@ -92,7 +93,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: tenuo-ai/guestpass/actions/hold@22cb6a3ab50f694fcd930d9e1b411f660f869f04 # pre-release pin; update to v0.1.10 release commit before Marketplace publish
+    - uses: tenuo-ai/guestpass/actions/hold@1c7008df3f7b6c32bc82c2fa0bdf31a6a4747d41 # public main, 2026-12-08
       with:
         admit: ${{ inputs.admit }}
         allow-requests: ${{ inputs.allow-requests }}
