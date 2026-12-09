@@ -24,7 +24,7 @@ Copy the single-line **public key** printed to stdout and save it as a GitHub re
 ```yaml
 - name: Hold runner on failure
   if: failure()
-  uses: tenuo-ai/guestpass-hold@v0.1.14
+  uses: tenuo-ai/guestpass-hold@v0.1.15
   with:
     admit: ${{ vars.GUESTPASS_KEY }}
     allow-requests: true
